@@ -466,6 +466,13 @@ setupRandomUi();
 
 // A shared link like #p=2h1a2b3c opens that puzzle directly. Read it before showMenu(),
 // which clears the hash.
+window.addEventListener('hashchange', () => {
+  // A link pasted into a tab that already has the game open changes only the hash: no reload.
+  const code = codeFromHash(location.hash);
+  if (code === null) return;
+  showMenu();
+  startFromCodeText(code);
+});
 const shared = codeFromHash(location.hash);
 showMenu();
 if (shared !== null) startFromCodeText(shared);
