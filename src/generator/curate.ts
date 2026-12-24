@@ -39,7 +39,7 @@ export function curate(all: Candidate[], count: number, minDifficulty = 0): Scor
   const used = new Set<number>();
   for (let i = 0; i < count; i++) {
     // Target rank, then slide to the nearest unused candidate with a new box count/size mix.
-    const target = Math.round((i / (count - 1)) * (pool.length - 1));
+    const target = Math.round((i / Math.max(1, count - 1)) * (pool.length - 1));
     let best = -1;
     for (let off = 0; off < pool.length; off++) {
       for (const idx of [target - off, target + off]) {
