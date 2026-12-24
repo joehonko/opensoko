@@ -1,10 +1,17 @@
 import { keyToAction, swipeToDirection } from './actions';
 import type { Action } from './actions';
 
+/** True for elements the player types into, where letters and Backspace must not drive the game. */
+function isTextEntry(target: EventTarget | null): boolean {
+  const el = target as Partial<HTMLElement> | null;
+  return el?.isContentEditable === true || /^(input|textarea|select)$/i.test(el?.tagName ?? '');
+}
+
 /** Wire keyboard and touch-swipe input to a handler. Returns a function that removes listeners. */
 export function attachInput(target: HTMLElement, onAction: (action: Action) => void): () => void {
   const onKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (isTextEntry(e.target)) return;
     const action = keyToAction(e.key);
     if (!action) return;
     e.preventDefault();
