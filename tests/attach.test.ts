@@ -37,4 +37,16 @@ describe('attachInput keyboard', () => {
     }
     expect(actions).toEqual([]);
   });
+
+  it('does not block arrow-key scrolling while the menu is open', () => {
+    let playing = false;
+    attachInput(
+      stage,
+      () => undefined,
+      () => playing,
+    );
+    expect(press('ArrowDown').preventDefault).not.toHaveBeenCalled();
+    playing = true;
+    expect(press('ArrowDown').preventDefault).toHaveBeenCalled();
+  });
 });

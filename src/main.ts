@@ -424,7 +424,7 @@ function handle(action: Action, fromAutoplay = false): void {
   refresh();
 }
 
-attachInput($('stage'), handle);
+attachInput($('stage'), handle, () => view === 'play');
 $('mute').addEventListener('click', toggleMute);
 renderMuteButton();
 $('menu').addEventListener('click', () => handle({ type: 'menu' }));
