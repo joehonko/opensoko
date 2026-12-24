@@ -463,7 +463,8 @@ window.addEventListener('keydown', (e) => {
 // Any key press or tap takes over from the solution playback.
 window.addEventListener('keydown', () => help.stopAutoplay());
 $('stage').addEventListener('pointerdown', () => help.stopAutoplay());
-window.addEventListener('resize', () => renderer.fit());
+// The stage also changes size without a window resize, e.g. when the tutorial caption appears.
+new ResizeObserver(() => renderer.fit()).observe($('stage'));
 
 setupRandomUi();
 
