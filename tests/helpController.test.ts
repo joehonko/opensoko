@@ -198,6 +198,23 @@ describe('Help: solution playback', () => {
     expect(help.autoplaying).toBe(false);
   });
 
+  it('says how to stop for as long as the solution is playing', async () => {
+    const { help, clock } = setup();
+    await help.startSolution();
+    expect(help.status).toMatch(/press any key/i);
+    await clock.advance(200);
+    expect(help.status).toMatch(/press any key/i);
+    help.stopAutoplay();
+    expect(help.status).toBe('');
+  });
+
+  it('clears the playback message once the level is won', async () => {
+    const { game, help, clock } = setup();
+    await help.startSolution();
+    while (!game.isWon) await clock.advance(50);
+    expect(help.status).toBe('');
+  });
+
   it('stops when interrupted', async () => {
     const { game, help, clock } = setup();
     await help.startSolution();

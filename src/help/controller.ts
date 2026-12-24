@@ -9,6 +9,7 @@ export const CHECK_BUDGET = 150_000;
 export const HINT_BUDGET = 1_500_000;
 /** Wait this long after the last move before running the background check. */
 export const CHECK_DELAY_MS = 500;
+const PLAYING_STATUS = 'Playing the solution… press any key or tap to stop.';
 /** Pause between moves while the solution plays itself. */
 export const AUTOPLAY_DELAY_MS = 170;
 
@@ -71,7 +72,7 @@ export class Help {
   onMove(dir: Direction): void {
     this.version++;
     this.hint = null;
-    this.status = '';
+    this.status = this.autoplaying && !this.game?.isWon ? PLAYING_STATUS : '';
     if (this.plan && (!this.plan.follow(dir) || this.plan.isEmpty)) this.plan = null;
     this.afterChange();
   }
@@ -91,6 +92,7 @@ export class Help {
     this.autoTimer = null;
     if (this.autoplaying) {
       this.autoplaying = false;
+      this.status = '';
       this.deps.changed();
     }
   }
@@ -117,7 +119,7 @@ export class Help {
     this.assisted = true;
     this.autoplaying = true;
     this.hint = null;
-    this.status = 'Playing the solution… press any key or tap to stop.';
+    this.status = PLAYING_STATUS;
     this.deps.changed();
     this.stepAutoplay();
   }
