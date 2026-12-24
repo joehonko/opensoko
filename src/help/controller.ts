@@ -33,6 +33,8 @@ export class Help {
   private deadCheck: ((game: Game) => boolean) | null = null;
   private plan: HintPlan | null = null;
   private version = 0;
+  /** Counts hint/solution requests, so one replaced by a newer request stays silent. */
+  private request = 0;
   private checkTimer: unknown = null;
   private autoTimer: unknown = null;
   private readonly schedule: (fn: () => void, ms: number) => unknown;
@@ -172,10 +174,12 @@ export class Help {
     if (this.checkTimer !== null) this.unschedule(this.checkTimer);
     this.checkTimer = null;
     const version = this.version;
+    const request = ++this.request;
     this.status = 'Thinking…';
     this.deps.changed();
     const response = await this.deps.client.solve(levelFromGame(game), budget);
     if (version !== this.version || this.game !== game) return false; // position changed meanwhile
+    if (request !== this.request) return false; // asked again: the newer request reports
     if (response.status === 'solved') {
       this.plan = new HintPlan(response.moves);
       this.stuck = false;

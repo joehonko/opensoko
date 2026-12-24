@@ -122,6 +122,19 @@ describe('Help: hints', () => {
     expect(help.hint).toBeNull();
   });
 
+  it('keeps showing "Thinking…" when asked again while still solving', async () => {
+    const release: ((r: SolveResponse) => void)[] = [];
+    const { help } = setup(LEVEL, () => new Promise((resolve) => release.push(resolve)));
+    const first = help.requestHint();
+    const second = help.requestHint();
+    release[0]!({ id: 1, status: 'error' }); // what SolveClient answers for a replaced request
+    await first;
+    expect(help.status).toBe('Thinking…');
+    release[1]!({ id: 2, status: 'solved', moves: ['right', 'right', 'right'] });
+    await second;
+    expect(help.hint).not.toBeNull();
+  });
+
   it('reports a too-complex position instead of hanging', async () => {
     const { help } = setup(LEVEL, () => Promise.resolve({ id: 1, status: 'budget' }));
     await help.requestHint();
