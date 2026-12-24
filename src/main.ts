@@ -4,7 +4,14 @@ import { DIRECTION_DELTAS, Game, parseLevel } from './game';
 import type { Direction } from './game';
 import { attachInput } from './input/attach';
 import type { Action } from './input/actions';
-import { CODE_VERSION, codeVersion, formatCode, parseCode, randomSeed } from './generator/code';
+import {
+  CODE_VERSION,
+  codeFromHash,
+  codeVersion,
+  formatCode,
+  parseCode,
+  randomSeed,
+} from './generator/code';
 import { PRESETS, findPreset } from './generator/presets';
 import type { WorkerRequest, WorkerResponse } from './generator/worker';
 import { SolveClient } from './help/client';
@@ -459,9 +466,9 @@ setupRandomUi();
 
 // A shared link like #p=2h1a2b3c opens that puzzle directly. Read it before showMenu(),
 // which clears the hash.
-const shared = /^#p=(.+)$/.exec(location.hash);
+const shared = codeFromHash(location.hash);
 showMenu();
-if (shared) startFromCodeText(decodeURIComponent(shared[1]!));
+if (shared !== null) startFromCodeText(shared);
 else if (!settings.tutorialDone && Object.keys(progress.levels).length === 0) {
   // First visit: offer the tutorial straight away (it can be skipped).
   startTutorial();
