@@ -29,6 +29,7 @@ import { loadSettings, saveSettings } from './storage/settings';
 import {
   browserStorage,
   loadProgress,
+  mergeProgress,
   recordCompletion,
   saveProgress,
   setLastLevel,
@@ -300,7 +301,7 @@ function loadCurrent(): void {
   game = new Game(parseLevel(entry.text));
   facing = 'down';
   if (session!.ranked) {
-    progress = setLastLevel(progress, entry.id);
+    progress = setLastLevel(mergeProgress(progress, loadProgress(storage)), entry.id);
     saveProgress(storage, progress);
   }
 
@@ -362,6 +363,7 @@ function onWin(g: Game): void {
   if (help.assisted) {
     line = 'Solved with help, so no score was saved.';
   } else if (session!.ranked) {
+    progress = mergeProgress(progress, loadProgress(storage));
     const result = recordCompletion(progress, entry.id, g.moves, g.pushes);
     progress = result.progress;
     saveProgress(storage, progress);

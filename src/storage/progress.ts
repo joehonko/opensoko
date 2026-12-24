@@ -65,6 +65,24 @@ export function saveProgress(storage: StorageLike | null, progress: Progress): b
   }
 }
 
+/**
+ * Combine this tab's progress with what is stored now, which another tab may have added to. Keeps
+ * the lowest score of each kind per level, and this tab's last level.
+ */
+export function mergeProgress(mine: Progress, stored: Progress): Progress {
+  const levels = { ...stored.levels };
+  for (const [id, rec] of Object.entries(mine.levels)) {
+    const other = levels[id];
+    levels[id] = other
+      ? {
+          bestMoves: Math.min(rec.bestMoves, other.bestMoves),
+          bestPushes: Math.min(rec.bestPushes, other.bestPushes),
+        }
+      : rec;
+  }
+  return { ...mine, levels, lastLevel: mine.lastLevel ?? stored.lastLevel };
+}
+
 export interface CompletionResult {
   progress: Progress;
   newBestMoves: boolean;
