@@ -192,6 +192,7 @@ function startSession(
   random?: Session['random'],
   tutorial = false,
 ): void {
+  cancelGeneration(); // a puzzle still being generated must not replace this one later
   session = { levels, index, ranked, random, tutorial };
   loadCurrent();
 }
