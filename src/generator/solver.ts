@@ -77,13 +77,65 @@ function zobristTable(size: number, seed: number): Int32Array {
 }
 
 /**
+ * First-in, first-out queue of pushes still to examine: 6 bytes each, in small chunks that are
+ * reused once read. A search queues many times more pushes than it finds distinct states, so this
+ * is what keeps its memory low enough for phones.
+ */
+export class PushQueue {
+  private static readonly CHUNK = 1 << 12;
+  private chunks: { state: Int32Array; move: Uint16Array }[] = [];
+  private spare: { state: Int32Array; move: Uint16Array }[] = [];
+  /** Chunks already read; dropped from the front of the list now and then. */
+  private first = 0;
+  private readAt = 0;
+  private writeAt = PushQueue.CHUNK;
+  /** The entry read by the last successful `next`; state is -1 before the first. */
+  state = -1;
+  move = 0;
+
+  push(state: number, move: number): void {
+    if (this.writeAt === PushQueue.CHUNK) {
+      this.chunks.push(
+        this.spare.pop() ?? {
+          state: new Int32Array(PushQueue.CHUNK),
+          move: new Uint16Array(PushQueue.CHUNK),
+        },
+      );
+      this.writeAt = 0;
+    }
+    const chunk = this.chunks[this.chunks.length - 1]!;
+    chunk.state[this.writeAt] = state;
+    chunk.move[this.writeAt++] = move;
+  }
+
+  /** Read the oldest entry into `state` and `move`; false if the queue is empty. */
+  next(): boolean {
+    const last = this.first === this.chunks.length - 1;
+    if (this.first === this.chunks.length || (last && this.readAt === this.writeAt)) return false;
+    const chunk = this.chunks[this.first]!;
+    this.state = chunk.state[this.readAt]!;
+    this.move = chunk.move[this.readAt++]!;
+    if (this.readAt === PushQueue.CHUNK) {
+      this.readAt = 0;
+      this.spare.push(chunk);
+      if (++this.first === 64) {
+        this.chunks.splice(0, 64);
+        this.first = 0;
+      }
+    }
+    return true;
+  }
+}
+
+/**
  * Breadth-first search over pushes. Returns null if unsolvable or if maxStates is exceeded.
  *
- * Performance notes: the hot loop allocates nothing per state. Box positions live in one growable
- * typed-array pool, occupancy is a reusable byte array, and states are identified by an
- * incremental Zobrist hash of the box set plus the normalised player cell (the lowest cell the
- * player can reach), packed into one 53-bit number. Search order and pruning are identical to the
- * original implementation, so `states` and the solution length are unchanged.
+ * Performance notes: the hot loop allocates nothing per state. Occupancy is a reusable byte array,
+ * and states are identified by a Zobrist hash of the box set plus the normalised player cell (the
+ * lowest cell the player can reach). Only distinct states are stored in full, in growable typed
+ * arrays; a queued push is just its origin state and move, and its boxes are worked out when it is
+ * read. Changing the search order or pruning would change `states`, and with it which puzzle a
+ * code generates.
  */
 export function solveDetailed(level: Level, maxStates = 400_000): SolveOutcome {
   const nb = buildNeighbours(level);
@@ -98,50 +150,27 @@ export function solveDetailed(level: Level, maxStates = 400_000): SolveOutcome {
   const p1 = zobristTable(size, 0xc2b2ae35);
   const p2 = zobristTable(size, 0x27d4eb2f);
 
-  // Growable node storage (struct-of-arrays).
+  // Distinct states, in the order visited (growable struct-of-arrays). A move is `cell * 4 + dir`:
+  // the push that led to the state, which leaves the player on `cell`.
   let cap = 4096;
   let boxPool = new Int16Array(cap * B);
-  let playerAt = new Int16Array(cap);
   let parent = new Int32Array(cap);
-  let pushFrom = new Int16Array(cap);
-  let pushDir = new Uint8Array(cap);
-  let hash1 = new Int32Array(cap);
-  let hash2 = new Int32Array(cap);
+  let moveTo = new Uint16Array(cap);
   const grow = () => {
     cap *= 2;
-    const copy = <T extends Int16Array | Int32Array | Uint8Array>(old: T, len: number): T => {
+    const copy = <T extends Int16Array | Int32Array | Uint16Array>(old: T, len: number): T => {
       const next = new (old.constructor as new (n: number) => T)(len);
       next.set(old);
       return next;
     };
     boxPool = copy(boxPool, cap * B);
-    playerAt = copy(playerAt, cap);
     parent = copy(parent, cap);
-    pushFrom = copy(pushFrom, cap);
-    pushDir = copy(pushDir, cap);
-    hash1 = copy(hash1, cap);
-    hash2 = copy(hash2, cap);
+    moveTo = copy(moveTo, cap);
   };
 
-  // Root node.
-  let r1 = 0;
-  let r2 = 0;
-  level.boxes.forEach((b, i) => {
-    boxPool[i] = b;
-    r1 ^= z1[b]!;
-    r2 ^= z2[b]!;
-  });
-  playerAt[0] = level.player;
-  parent[0] = -1;
-  hash1[0] = r1;
-  hash2[0] = r2;
-  let count = 1; // nodes created so far (the BFS queue is nodes[head..count))
-
-  const onGoals = (off: number) => {
-    for (let i = 0; i < B; i++) if (!goals[boxPool[off + i]!]) return false;
-    return true;
-  };
-  if (onGoals(0)) return { status: 'solved', result: { pushes: [], states: 1 } };
+  if (level.boxes.every((b) => goals[b] === 1)) {
+    return { status: 'solved', result: { pushes: [], states: 1 } };
+  }
 
   // One array serves as wall map, box map and flood 'visited' marks: a cell can be entered only
   // while vis[cell] < stamp. Walls and (during a node's expansion) boxes hold BLOCKED, which never
@@ -177,14 +206,32 @@ export function solveDetailed(level: Level, maxStates = 400_000): SolveOutcome {
   };
 
   const seen = new HashSet64(); // normalised states visited (dequeue-time)
-  let head = 0;
-  while (head < count) {
-    const idx = head++;
-    const off = idx * B;
-    for (let i = 0; i < B; i++) vis[boxPool[off + i]!] = BLOCKED;
+  const queue = new PushQueue();
+  const boxes = Int16Array.from(level.boxes); // of the state being examined
+  do {
+    const from = queue.state; // the state it was reached from (-1: the start), and the move
+    const move = queue.move;
+    let start = level.player;
+    if (from >= 0) {
+      start = move >> 2;
+      const off = from * B;
+      for (let i = 0; i < B; i++) {
+        const b = boxPool[off + i]!;
+        boxes[i] = b === start ? b + OFF[(move & 3) as 0 | 1 | 2 | 3] : b;
+      }
+    }
+    let h1 = 0;
+    let h2 = 0;
+    let offGoal = 0;
+    for (let i = 0; i < B; i++) {
+      const b = boxes[i]!;
+      vis[b] = BLOCKED;
+      h1 ^= z1[b]!;
+      h2 ^= z2[b]!;
+      if (goals[b] === 0) offGoal++;
+    }
 
     // Flood the player's reachable region; its lowest cell normalises the player position.
-    const start = playerAt[idx]!;
     stamp++;
     let min = start;
     vis[start] = stamp;
@@ -215,11 +262,16 @@ export function solveDetailed(level: Level, maxStates = 400_000): SolveOutcome {
       }
     }
 
-    if (seen.add(hash1[idx]! ^ p1[min]!, hash2[idx]! ^ p2[min]!)) {
+    if (seen.add(h1 ^ p1[min]!, h2 ^ p2[min]!)) {
       if (seen.size > maxStates) return { status: 'budget' };
+      const idx = seen.size - 1;
+      if (idx === cap) grow();
+      boxPool.set(boxes, idx * B);
+      parent[idx] = from;
+      moveTo[idx] = move;
 
       for (let bi = 0; bi < B; bi++) {
-        const b = boxPool[off + bi]!;
+        const b = boxes[bi]!;
         for (let d = 0; d < 4; d++) {
           const ahead = b + OFF[d]!;
           const behind = b - OFF[d]!;
@@ -234,32 +286,20 @@ export function solveDetailed(level: Level, maxStates = 400_000): SolveOutcome {
           vis[ahead] = savedAhead;
           if (dead) continue;
 
-          if (count === cap) grow();
-          const child = count;
-          const coff = child * B;
-          for (let i = 0; i < B; i++) boxPool[coff + i] = boxPool[off + i]!;
-          boxPool[coff + bi] = ahead;
-          playerAt[child] = b;
-          parent[child] = idx;
-          pushFrom[child] = b;
-          pushDir[child] = d;
-          hash1[child] = hash1[idx]! ^ z1[b]! ^ z1[ahead]!;
-          hash2[child] = hash2[idx]! ^ z2[b]! ^ z2[ahead]!;
-
-          if (onGoals(coff)) {
-            const pushes: Push[] = [];
-            for (let p = child; parent[p]! >= 0; p = parent[p]!) {
-              pushes.push({ from: pushFrom[p]!, dir: DIRS[pushDir[p]!]! });
+          if (offGoal + goals[b]! - goals[ahead]! === 0) {
+            const pushes: Push[] = [{ from: b, dir: DIRS[d]! }];
+            for (let p = idx; parent[p]! >= 0; p = parent[p]!) {
+              pushes.push({ from: moveTo[p]! >> 2, dir: DIRS[moveTo[p]! & 3]! });
             }
             return { status: 'solved', result: { pushes: pushes.reverse(), states: seen.size } };
           }
-          count++;
+          queue.push(idx, b * 4 + d);
         }
       }
     }
     // Release the boxes' cells so they can be entered again by later floods.
-    for (let i = 0; i < B; i++) vis[boxPool[off + i]!] = 0;
-  }
+    for (let i = 0; i < B; i++) vis[boxes[i]!] = 0;
+  } while (queue.next());
   // The whole reachable space was searched without finding a solution.
   return { status: 'unsolvable' };
 }
