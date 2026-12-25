@@ -50,7 +50,7 @@ freezes):
 - **Stuck warning:** if the current position can no longer be solved, a red note appears so you can
   undo. Obvious dead boxes are caught instantly; subtler deadlocks are proven by a background check.
 - **Show solution:** plays the optimal solution from where you are. Any key or tap stops it. A level
-  finished this way is marked as solved with help and does not save a score.
+  finished this way is marked as solved with help and does not save a score; restart it to try for one.
 
 ## Sound
 

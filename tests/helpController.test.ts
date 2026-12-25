@@ -240,6 +240,18 @@ describe('Help: solution playback', () => {
     expect(help.autoplaying).toBe(false);
   });
 
+  it('stays assisted after an undo, but a restart is a fresh attempt', async () => {
+    const { game, help, clock } = setup();
+    await help.startSolution();
+    await clock.advance(5000);
+    game.undo();
+    help.onReset();
+    expect(help.assisted).toBe(true);
+    game.restart();
+    help.onRestart();
+    expect(help.assisted).toBe(false);
+  });
+
   it('setGame resets everything for the next level', async () => {
     const { help } = setup();
     await help.startSolution();

@@ -425,7 +425,7 @@ function handle(action: Action, fromAutoplay = false): void {
   } else {
     game.restart();
     sfx.play('restart');
-    help.onReset();
+    help.onRestart();
   }
   if (!wasWon && game.isWon) {
     onWin(game);

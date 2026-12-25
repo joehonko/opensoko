@@ -79,13 +79,19 @@ export class Help {
     this.afterChange();
   }
 
-  /** The player undid a move or restarted: any plan no longer applies. */
+  /** The player undid a move: any plan no longer applies. */
   onReset(): void {
     this.version++;
     this.plan = null;
     this.hint = null;
     this.status = '';
     this.afterChange();
+  }
+
+  /** The player restarted the level: a fresh attempt, so it can be scored again. */
+  onRestart(): void {
+    this.assisted = false;
+    this.onReset();
   }
 
   /** Stop the solution playing itself (any manual input should do this). */
