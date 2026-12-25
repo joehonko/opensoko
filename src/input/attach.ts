@@ -1,13 +1,28 @@
 import { keyToAction, swipeToDirection } from './actions';
 import type { Action } from './actions';
 
-/** Wire keyboard and touch-swipe input to a handler. Returns a function that removes listeners. */
-export function attachInput(target: HTMLElement, onAction: (action: Action) => void): () => void {
+/** True for elements the player types into, where letters and Backspace must not drive the game. */
+function isTextEntry(target: EventTarget | null): boolean {
+  const el = target as Partial<HTMLElement> | null;
+  return el?.isContentEditable === true || /^(input|textarea|select)$/i.test(el?.tagName ?? '');
+}
+
+/**
+ * Wire keyboard and touch-swipe input to a handler. While `isPlaying` is false (the menu is open)
+ * keys keep their normal browser behaviour too, so the arrows can scroll. Returns a function that
+ * removes listeners.
+ */
+export function attachInput(
+  target: HTMLElement,
+  onAction: (action: Action) => void,
+  isPlaying: () => boolean = () => true,
+): () => void {
   const onKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (isTextEntry(e.target)) return;
     const action = keyToAction(e.key);
     if (!action) return;
-    e.preventDefault();
+    if (isPlaying()) e.preventDefault();
     onAction(action);
   };
 

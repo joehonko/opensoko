@@ -72,6 +72,20 @@ export function parseCode(text: string): PuzzleCode | null {
   return null;
 }
 
+/**
+ * The code text in a shared link's hash (`#p=...`), or null if the hash is not a puzzle link. Bad
+ * percent-escapes are kept as they are, so they are reported as an invalid code instead of throwing.
+ */
+export function codeFromHash(hash: string): string | null {
+  const text = /^#p=(.+)$/.exec(hash)?.[1];
+  if (text === undefined) return null;
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
 /** The generator version a code claims, if it looks like a code at all (else null). */
 export function codeVersion(text: string): number | null {
   const t = normalise(text);

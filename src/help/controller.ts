@@ -9,6 +9,7 @@ export const CHECK_BUDGET = 150_000;
 export const HINT_BUDGET = 1_500_000;
 /** Wait this long after the last move before running the background check. */
 export const CHECK_DELAY_MS = 500;
+const PLAYING_STATUS = 'Playing the solution… press any key or tap to stop.';
 /** Pause between moves while the solution plays itself. */
 export const AUTOPLAY_DELAY_MS = 170;
 
@@ -32,6 +33,8 @@ export class Help {
   private deadCheck: ((game: Game) => boolean) | null = null;
   private plan: HintPlan | null = null;
   private version = 0;
+  /** Counts hint/solution requests, so one replaced by a newer request stays silent. */
+  private request = 0;
   private checkTimer: unknown = null;
   private autoTimer: unknown = null;
   private readonly schedule: (fn: () => void, ms: number) => unknown;
@@ -71,12 +74,12 @@ export class Help {
   onMove(dir: Direction): void {
     this.version++;
     this.hint = null;
-    this.status = '';
+    this.status = this.autoplaying && !this.game?.isWon ? PLAYING_STATUS : '';
     if (this.plan && (!this.plan.follow(dir) || this.plan.isEmpty)) this.plan = null;
     this.afterChange();
   }
 
-  /** The player undid a move or restarted: any plan no longer applies. */
+  /** The player undid a move: any plan no longer applies. */
   onReset(): void {
     this.version++;
     this.plan = null;
@@ -85,12 +88,19 @@ export class Help {
     this.afterChange();
   }
 
+  /** The player restarted the level: a fresh attempt, so it can be scored again. */
+  onRestart(): void {
+    this.assisted = false;
+    this.onReset();
+  }
+
   /** Stop the solution playing itself (any manual input should do this). */
   stopAutoplay(): void {
     if (this.autoTimer !== null) this.unschedule(this.autoTimer);
     this.autoTimer = null;
     if (this.autoplaying) {
       this.autoplaying = false;
+      this.status = '';
       this.deps.changed();
     }
   }
@@ -117,7 +127,7 @@ export class Help {
     this.assisted = true;
     this.autoplaying = true;
     this.hint = null;
-    this.status = 'Playing the solution… press any key or tap to stop.';
+    this.status = PLAYING_STATUS;
     this.deps.changed();
     this.stepAutoplay();
   }
@@ -170,10 +180,12 @@ export class Help {
     if (this.checkTimer !== null) this.unschedule(this.checkTimer);
     this.checkTimer = null;
     const version = this.version;
+    const request = ++this.request;
     this.status = 'Thinking…';
     this.deps.changed();
     const response = await this.deps.client.solve(levelFromGame(game), budget);
     if (version !== this.version || this.game !== game) return false; // position changed meanwhile
+    if (request !== this.request) return false; // asked again: the newer request reports
     if (response.status === 'solved') {
       this.plan = new HintPlan(response.moves);
       this.stuck = false;

@@ -122,6 +122,19 @@ describe('Help: hints', () => {
     expect(help.hint).toBeNull();
   });
 
+  it('keeps showing "Thinking…" when asked again while still solving', async () => {
+    const release: ((r: SolveResponse) => void)[] = [];
+    const { help } = setup(LEVEL, () => new Promise((resolve) => release.push(resolve)));
+    const first = help.requestHint();
+    const second = help.requestHint();
+    release[0]!({ id: 1, status: 'error' }); // what SolveClient answers for a replaced request
+    await first;
+    expect(help.status).toBe('Thinking…');
+    release[1]!({ id: 2, status: 'solved', moves: ['right', 'right', 'right'] });
+    await second;
+    expect(help.hint).not.toBeNull();
+  });
+
   it('reports a too-complex position instead of hanging', async () => {
     const { help } = setup(LEVEL, () => Promise.resolve({ id: 1, status: 'budget' }));
     await help.requestHint();
@@ -198,6 +211,23 @@ describe('Help: solution playback', () => {
     expect(help.autoplaying).toBe(false);
   });
 
+  it('says how to stop for as long as the solution is playing', async () => {
+    const { help, clock } = setup();
+    await help.startSolution();
+    expect(help.status).toMatch(/press any key/i);
+    await clock.advance(200);
+    expect(help.status).toMatch(/press any key/i);
+    help.stopAutoplay();
+    expect(help.status).toBe('');
+  });
+
+  it('clears the playback message once the level is won', async () => {
+    const { game, help, clock } = setup();
+    await help.startSolution();
+    while (!game.isWon) await clock.advance(50);
+    expect(help.status).toBe('');
+  });
+
   it('stops when interrupted', async () => {
     const { game, help, clock } = setup();
     await help.startSolution();
@@ -208,6 +238,18 @@ describe('Help: solution playback', () => {
     expect(game.moves).toBe(movesSoFar);
     expect(game.isWon).toBe(false);
     expect(help.autoplaying).toBe(false);
+  });
+
+  it('stays assisted after an undo, but a restart is a fresh attempt', async () => {
+    const { game, help, clock } = setup();
+    await help.startSolution();
+    await clock.advance(5000);
+    game.undo();
+    help.onReset();
+    expect(help.assisted).toBe(true);
+    game.restart();
+    help.onRestart();
+    expect(help.assisted).toBe(false);
   });
 
   it('setGame resets everything for the next level', async () => {

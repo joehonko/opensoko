@@ -9,6 +9,20 @@ import type { SpriteAtlas } from './sprites';
 /** Largest on-screen scale: tiny levels stay crisp instead of becoming huge and blurry. */
 const MAX_SCALE = 3;
 
+/** Smallest scale: below this the board is too small to read. */
+const MIN_SCALE = 0.5;
+
+/**
+ * Pick the largest scale that fits, in half-pixel steps (1, 1.5, 2, ...). Half steps keep pixels
+ * crisp enough while using far more of the screen than whole numbers alone. When not even 1 fits
+ * (small phones, landscape), shrink to the exact fit so the board does not cover the buttons.
+ */
+export function fitScale(width: number, height: number, availW: number, availH: number): number {
+  const fit = Math.min(availW / width, availH / height);
+  if (fit < 1) return Math.max(MIN_SCALE, fit);
+  return Math.min(MAX_SCALE, Math.floor(fit * 2) / 2);
+}
+
 /** Draws a Game onto a canvas at native pixel size, then scales it by an integer factor via CSS. */
 export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
@@ -33,17 +47,13 @@ export class Renderer {
     this.draw();
   }
 
-  /**
-   * Pick the largest scale that fits, in half-pixel steps (1, 1.5, 2, ...). Half steps keep pixels
-   * crisp enough while using far more of the screen than whole numbers alone.
-   */
+  /** Size the canvas to its container (see `fitScale`). */
   fit(): void {
     if (!this.game) return;
     const parent = this.canvas.parentElement;
     const availW = parent?.clientWidth ?? window.innerWidth;
     const availH = parent?.clientHeight ?? window.innerHeight;
-    const fit = Math.min(availW / this.canvas.width, availH / this.canvas.height);
-    const scale = Math.min(MAX_SCALE, Math.max(1, Math.floor(fit * 2) / 2));
+    const scale = fitScale(this.canvas.width, this.canvas.height, availW, availH);
     this.canvas.style.width = `${Math.round(this.canvas.width * scale)}px`;
     this.canvas.style.height = `${Math.round(this.canvas.height * scale)}px`;
   }
