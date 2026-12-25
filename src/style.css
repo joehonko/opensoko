@@ -280,3 +280,97 @@ button:disabled {
 .tutorial-text[hidden] {
   display: none;
 }
+
+/* Narrow phones: tighter bars, so the board gets the room. */
+@media (max-width: 480px) {
+  .hud,
+  .controls {
+    gap: 0.4rem 0.75rem;
+    padding: 0.4rem 0.5rem;
+    font-size: 0.85rem;
+  }
+
+  .hud button,
+  .controls button {
+    padding: 0.45rem 0.7rem;
+  }
+
+  .tutorial-text {
+    padding: 0.35rem 0.7rem;
+    font-size: 0.85rem;
+    line-height: 1.3;
+  }
+}
+
+/* Landscape phones: too short to stack everything, so the board goes beside the text and buttons. */
+@media (max-height: 480px) and (min-width: 540px) and (orientation: landscape) {
+  .play:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 17rem;
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+  }
+
+  #stage {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    padding: 0 0.5rem;
+  }
+
+  .hud,
+  .tutorial-text,
+  .help-status,
+  .controls {
+    grid-column: 2;
+  }
+
+  .hud,
+  .controls {
+    justify-content: flex-start;
+    gap: 0.35rem 0.6rem;
+    padding: 0.35rem 0.5rem;
+    font-size: 0.8rem;
+  }
+
+  /* The name gets its own row, clear of the sound button. */
+  #level {
+    flex-basis: 100%;
+  }
+
+  .controls {
+    grid-row: 4;
+    align-content: flex-end;
+  }
+
+  .hud button,
+  .controls button {
+    padding: 0.35rem 0.6rem;
+  }
+
+  .tutorial-text {
+    width: auto;
+    margin: 0 0.5rem;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.8rem;
+    line-height: 1.25;
+  }
+
+  .help-status {
+    padding: 0 0.5rem;
+    text-align: left;
+    font-size: 0.8rem;
+  }
+
+  .win {
+    gap: 0.6rem;
+    font-size: 1.2rem;
+    text-align: center;
+  }
+
+  /* While playing, the sound button shares the first row of the side column with Menu. */
+  body:has(.play:not([hidden])) .topbar {
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding: 0.35rem 0.5rem;
+  }
+}
