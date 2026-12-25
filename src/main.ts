@@ -42,6 +42,14 @@ let progress = loadProgress(storage);
 const settings = loadSettings(storage);
 const sfx = new Sfx(browserAudioContext, settings.muted);
 
+// iOS stops the audio during phone calls, Siri or app switches; bring it back at the first chance.
+for (const type of ['touchend', 'click', 'keydown']) {
+  window.addEventListener(type, () => sfx.wake(), { capture: true, passive: true });
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) sfx.wake();
+});
+
 function renderMuteButton(): void {
   $('mute').textContent = `Sound: ${sfx.muted ? 'off' : 'on'} (M)`;
 }
