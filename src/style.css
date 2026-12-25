@@ -196,6 +196,11 @@ button:focus-visible {
   margin: 0;
 }
 
+/* Takes no room until there is a message: the overlay is tight on small screens. */
+#next-status:empty {
+  display: none;
+}
+
 .topbar {
   display: flex;
   justify-content: flex-end;

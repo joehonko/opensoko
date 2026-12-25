@@ -202,9 +202,15 @@ function startSession(
 
 let worker: Worker | null = null;
 
+/** Show a generator message on the menu and, for "Another puzzle", on the win overlay. */
+function setGenStatus(text: string): void {
+  $('gen-status').textContent = text;
+  $('next-status').textContent = text;
+}
+
 function setGenerating(label: string | null): void {
   const busy = label !== null;
-  $('gen-status').textContent = label ?? '';
+  setGenStatus(label ?? '');
   $('gen-cancel').hidden = !busy;
   document
     .querySelectorAll<HTMLButtonElement>('#difficulty-buttons button, #code-form button')
@@ -220,7 +226,7 @@ function cancelGeneration(): void {
 /** Generate in a Web Worker so the page stays responsive, then start playing the result. */
 function startRandom(presetId: string, seed: number = randomSeed()): void {
   const preset = findPreset(presetId);
-  if (!preset) return void ($('gen-status').textContent = `Unknown difficulty '${presetId}'.`);
+  if (!preset) return setGenStatus(`Unknown difficulty '${presetId}'.`);
   cancelGeneration();
   setGenerating(`Generating ${/^[aeiou]/i.test(preset.name) ? 'an' : 'a'} ${preset.name} puzzle…`);
   const w = new Worker(new URL('./generator/worker.ts', import.meta.url), { type: 'module' });
@@ -229,7 +235,7 @@ function startRandom(presetId: string, seed: number = randomSeed()): void {
     w.terminate();
     if (worker === w) worker = null;
     setGenerating(null);
-    if (!e.data.ok) return void ($('gen-status').textContent = e.data.error);
+    if (!e.data.ok) return setGenStatus(e.data.error);
     const code = formatCode({ preset: preset.id, seed });
     const entry: LevelEntry = {
       id: `random:${code}`,
@@ -244,7 +250,7 @@ function startRandom(presetId: string, seed: number = randomSeed()): void {
     w.terminate();
     worker = null;
     setGenerating(null);
-    $('gen-status').textContent = 'Puzzle generation failed. Please try again.';
+    setGenStatus('Puzzle generation failed. Please try again.');
   };
   const request: WorkerRequest = { seed, preset: preset.id };
   w.postMessage(request);
@@ -254,17 +260,23 @@ function startFromCodeText(text: string): void {
   const code = parseCode(text);
   if (!code) {
     const version = codeVersion(text);
-    $('gen-status').textContent =
+    return setGenStatus(
       version !== null && version !== CODE_VERSION
         ? 'That code is from a different version of the generator and cannot be reproduced.'
-        : 'That is not a valid puzzle code (expected something like 2h1a2b3c).';
-    return;
+        : 'That is not a valid puzzle code (expected something like 2h1a2b3c).',
+    );
   }
   if (!findPreset(code.preset)) {
-    $('gen-status').textContent = 'That code uses a difficulty this version does not have.';
-    return;
+    return setGenStatus('That code uses a difficulty this version does not have.');
   }
   startRandom(code.preset, code.seed);
+}
+
+/** Open a shared link from the menu, keeping its progress or error message in view. */
+function openSharedCode(code: string): void {
+  showMenu();
+  startFromCodeText(code);
+  $('gen-status').scrollIntoView({ block: 'center' });
 }
 
 function setupRandomUi(): void {
@@ -330,7 +342,9 @@ function refresh(): void {
   $('pushes').textContent = `Pushes: ${game.pushes}`;
   $('par').textContent = `Par: ${entry.par}`;
   // Hold the win overlay back until the last move has finished sliding.
-  $('win').hidden = !game.isWon || anim !== null;
+  const showWin = game.isWon && anim === null;
+  const justShown = showWin && $('win').hidden;
+  $('win').hidden = !showWin;
   const status = $('help-status');
   status.textContent = help.status;
   status.classList.toggle('warn', help.stuck);
@@ -346,6 +360,8 @@ function refresh(): void {
       : session.index + 1 < session.levels.length
         ? 'Next level'
         : 'Back to menu';
+  // Enter should go on, not repeat whichever button was clicked last.
+  if (justShown) $('next').focus({ preventScroll: true });
 }
 
 function onWin(g: Game): void {
@@ -378,6 +394,7 @@ function onWin(g: Game): void {
 
 function nextLevel(): void {
   if (!session) return;
+  if (worker) return; // already generating: asking again would start over
   if (session.random) return startRandom(session.random.preset);
   if (session.index + 1 < session.levels.length) {
     session.index++;
@@ -391,6 +408,8 @@ function handle(action: Action, fromAutoplay = false): void {
   if (!fromAutoplay) help.stopAutoplay(); // any manual input takes over from the solution playback
   if (action.type === 'menu') return showMenu();
   if (action.type === 'hint') return void help.requestHint();
+  // Going back to this puzzle means the player no longer wants the one being generated.
+  if (action.type === 'undo' || action.type === 'restart') cancelGeneration();
   stopAnimation(); // a new input snaps any slide in progress to its end
   const wasWon = game.isWon;
   if (action.type === 'move') {
@@ -474,13 +493,12 @@ window.addEventListener('hashchange', () => {
   // A link pasted into a tab that already has the game open changes only the hash: no reload.
   const code = codeFromHash(location.hash);
   if (code === null) return;
-  showMenu();
-  startFromCodeText(code);
+  openSharedCode(code);
 });
 const shared = codeFromHash(location.hash);
-showMenu();
-if (shared !== null) startFromCodeText(shared);
-else if (!settings.tutorialDone && Object.keys(progress.levels).length === 0) {
+if (shared !== null) openSharedCode(shared);
+else {
+  showMenu();
   // First visit: offer the tutorial straight away (it can be skipped).
-  startTutorial();
+  if (!settings.tutorialDone && Object.keys(progress.levels).length === 0) startTutorial();
 }
