@@ -6,8 +6,8 @@ import type { SoundName } from '../src/audio/sounds';
 import { defaultSettings, loadSettings, saveSettings, SETTINGS_KEY } from '../src/storage/settings';
 
 /** A fake audio context that counts what gets created and started. */
-function fakeContext() {
-  const counts = { oscillators: 0, noiseSources: 0, gains: 0, resumed: 0 };
+function fakeContext(state = 'running') {
+  const counts = { oscillators: 0, noiseSources: 0, gains: 0, resumed: 0, closed: 0 };
   const param = () => ({
     value: 0,
     setValueAtTime: () => undefined,
@@ -19,8 +19,13 @@ function fakeContext() {
     currentTime: 0,
     destination: {},
     sampleRate: 8000,
-    state: 'suspended',
-    resume: async () => void counts.resumed++,
+    state,
+    resume: async () => {
+      counts.resumed++;
+      await Promise.resolve(); // like a real context, not running until later
+      ctx.state = 'running';
+    },
+    close: async () => void counts.closed++,
     createGain: () => {
       counts.gains++;
       return { ...node(), gain: param() };
@@ -37,8 +42,11 @@ function fakeContext() {
       return { ...node(), buffer: null };
     },
   };
-  return { ctx: ctx as unknown as AudioContextLike, counts };
+  return { ctx: ctx as unknown as AudioContextLike, counts, raw: ctx };
 }
+
+/** Let pending promise callbacks run. */
+const settle = () => new Promise((r) => setTimeout(r));
 
 const names = Object.keys(SOUNDS) as SoundName[];
 
@@ -73,10 +81,80 @@ describe('Sfx', () => {
     expect(counts.noiseSources).toBe(1);
   });
 
-  it('resumes a suspended context (autoplay policy)', () => {
-    const { ctx, counts } = fakeContext();
-    new Sfx(() => ctx).play('step');
+  // 'suspended' is the autoplay policy; 'interrupted' is iOS after a phone call or Siri.
+  for (const state of ['suspended', 'interrupted']) {
+    it(`resumes ${state} audio, then plays only the latest sound`, async () => {
+      const { ctx, counts } = fakeContext(state);
+      const sfx = new Sfx(() => ctx);
+      sfx.play('step');
+      sfx.play('step');
+      expect(counts.oscillators).toBe(0);
+      await settle();
+      expect(counts.resumed).toBeGreaterThan(0);
+      expect(counts.oscillators).toBe(1);
+    });
+  }
+
+  it('drops a sound that waited too long for the audio to come back', async () => {
+    let now = 0;
+    const { ctx, counts } = fakeContext('interrupted');
+    new Sfx(
+      () => ctx,
+      false,
+      () => now,
+    ).play('step');
+    now = 5000;
+    await settle();
+    expect(counts.oscillators).toBe(0);
+  });
+
+  it('wake resumes interrupted audio, but not while muted or before the first sound', async () => {
+    const { ctx, counts, raw } = fakeContext();
+    const sfx = new Sfx(() => ctx);
+    sfx.wake();
+    sfx.play('step');
+    sfx.wake();
+    expect(counts.resumed).toBe(0);
+    raw.state = 'interrupted';
+    sfx.setMuted(true);
+    sfx.wake();
+    expect(counts.resumed).toBe(0);
+    sfx.setMuted(false);
+    sfx.wake();
     expect(counts.resumed).toBe(1);
+  });
+
+  it('starts new audio when the old one cannot be resumed', async () => {
+    const dead = fakeContext('interrupted');
+    dead.raw.resume = () => Promise.reject(new Error('Failed to start the audio device'));
+    const fresh = fakeContext();
+    const contexts = [dead.ctx, fresh.ctx];
+    const sfx = new Sfx(() => contexts.shift()!);
+    sfx.play('step');
+    await settle();
+    sfx.play('step');
+    expect(dead.counts.closed).toBe(1);
+    expect(fresh.counts.oscillators).toBe(1);
+  });
+
+  it('starts new audio when the clock is stuck although it claims to be running', () => {
+    let now = 0;
+    const stuck = fakeContext();
+    const fresh = fakeContext();
+    const contexts = [stuck.ctx, fresh.ctx];
+    const sfx = new Sfx(
+      () => contexts.shift()!,
+      false,
+      () => now,
+    );
+    sfx.play('step');
+    now = 100;
+    sfx.play('step'); // too soon to tell
+    expect(stuck.counts.oscillators).toBe(2);
+    now = 5000;
+    sfx.play('step');
+    expect(stuck.counts.closed).toBe(1);
+    expect(fresh.counts.oscillators).toBe(1);
   });
 
   it('does nothing, and never creates a context, while muted', () => {
