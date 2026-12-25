@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Game, parseLevel } from '../src/game';
 import { DEFAULT_OPTIONS, generateOne, mulberry32 } from '../src/generator/generate';
-import { pushesToMoves, solvePushes } from '../src/generator/solver';
+import { PushQueue, pushesToMoves, solvePushes } from '../src/generator/solver';
 import { BUILTIN_LEVELS } from '../src/levels/builtin';
 import { referenceSolvePushes } from './helpers/referenceSolver';
 
@@ -66,5 +66,32 @@ describe('solver output', () => {
     const level = parseLevel('#########\n#       #\n#@ $   .#\n#       #\n#########');
     expect(solvePushes(level, 2)).toBeNull();
     expect(solvePushes(level, 100_000)).not.toBeNull();
+  });
+});
+
+describe('PushQueue', () => {
+  it('returns entries in order while growing, draining and refilling across chunks', () => {
+    const q = new PushQueue();
+    let written = 0;
+    let read = 0;
+    const drain = (n: number) => {
+      for (let i = 0; i < n && q.next(); i++) {
+        if (q.state !== read || q.move !== read % 65536) throw new Error(`out of order at ${read}`);
+        read++;
+      }
+    };
+    expect(q.next()).toBe(false);
+    for (const [add, take] of [
+      [10_000, 4096],
+      [4096 * 100, 4096 * 80],
+      [5, 1_000_000],
+      [4096, 4096],
+      [300_000, 1_000_000],
+    ] as const) {
+      for (let i = 0; i < add; i++, written++) q.push(written, written % 65536);
+      drain(take);
+    }
+    expect(read).toBe(written);
+    expect(q.next()).toBe(false);
   });
 });

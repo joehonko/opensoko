@@ -25,7 +25,8 @@ export class HashSet64 {
 
   /** Insert a key; returns true if it was new, false if already present. */
   add(lo: number, hi: number): boolean {
-    if ((this.count + 1) * 2 > this.mask + 1) this.grow();
+    // Up to three quarters full: a little more probing, for half the memory at the solver's budget.
+    if ((this.count + 1) * 4 > (this.mask + 1) * 3) this.grow();
     return this.insert(lo | 0, hi | 0);
   }
 
