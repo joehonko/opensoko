@@ -137,6 +137,7 @@ function finishTutorial(goToMenu: boolean): void {
 
 function showMenu(): void {
   if (session?.tutorial) finishTutorial(false);
+  help.setGame(null); // stops its searches
   stopAnimation();
   cancelGeneration();
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -258,7 +259,8 @@ function startRandom(presetId: string, seed: number = randomSeed()): void {
     w.terminate();
     worker = null;
     setGenerating(null);
-    setGenStatus('Puzzle generation failed. Please try again.');
+    // Often a page left open while the site was updated: its worker file is gone until it reloads.
+    setGenStatus('Puzzle generation failed. Please reload the page and try again.');
   };
   const request: WorkerRequest = { seed, preset: preset.id };
   w.postMessage(request);
@@ -390,12 +392,13 @@ function onWin(g: Game): void {
     progress = mergeProgress(progress, loadProgress(storage));
     const result = recordCompletion(progress, entry.id, g.moves, g.pushes);
     progress = result.progress;
-    saveProgress(storage, progress);
+    const saved = saveProgress(storage, progress);
     const best = progress.levels[entry.id]!;
     line =
       `Moves: ${g.moves}${flag(result.newBestMoves)} · ` +
       `Pushes: ${g.pushes}${flag(result.newBestPushes)} (par ${entry.par})` +
       ` — Best: ${best.bestMoves}/${best.bestPushes}`;
+    if (!saved) line += '. Could not save it: browser storage is full or blocked.';
   }
   $('win-stats').textContent = line;
 }
@@ -470,7 +473,8 @@ $('restart').addEventListener('click', () => handle({ type: 'restart' }));
 $('replay').addEventListener('click', () => handle({ type: 'restart' }));
 $('hint').addEventListener('click', () => handle({ type: 'hint' }));
 $('solve').addEventListener('click', () => {
-  help.stopAutoplay();
+  if (help.autoplaying) return help.stopAutoplay();
+  $('solve').blur(); // so that Space and Enter stop the playback, not press this button again
   void help.startSolution();
 });
 $('next').addEventListener('click', nextLevel);
@@ -489,7 +493,9 @@ window.addEventListener('keydown', (e) => {
 });
 // Any key press or tap takes over from the solution playback.
 window.addEventListener('keydown', () => help.stopAutoplay());
-$('stage').addEventListener('pointerdown', () => help.stopAutoplay());
+document.addEventListener('pointerdown', (e) => {
+  if (e.target !== $('solve')) help.stopAutoplay(); // that button's click does it itself
+});
 // The stage also changes size without a window resize, e.g. when the tutorial caption appears.
 new ResizeObserver(() => renderer.fit()).observe($('stage'));
 

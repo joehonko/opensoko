@@ -1,5 +1,5 @@
 import type { Direction, Game } from '../game';
-import type { SolveClient } from './client';
+import type { SolveClient, SolveResponse } from './client';
 import { createDeadSquareCheck, HintPlan, levelFromGame, nextPush } from './plan';
 import type { NextPush } from './plan';
 
@@ -35,6 +35,8 @@ export class Help {
   private version = 0;
   /** Counts hint/solution requests, so one replaced by a newer request stays silent. */
   private request = 0;
+  /** The search running for a hint or the solution, and the position it is for. */
+  private search: { version: number; answer: Promise<SolveResponse> } | null = null;
   private checkTimer: unknown = null;
   private autoTimer: unknown = null;
   private readonly schedule: (fn: () => void, ms: number) => unknown;
@@ -183,7 +185,15 @@ export class Help {
     const request = ++this.request;
     this.status = 'Thinking…';
     this.deps.changed();
-    const response = await this.deps.client.solve(levelFromGame(game), budget);
+    // Asked again for the same position: wait for the running search instead of starting it over.
+    if (this.search?.version !== version) {
+      const search = { version, answer: this.deps.client.solve(levelFromGame(game), budget) };
+      this.search = search;
+      void search.answer.finally(() => {
+        if (this.search === search) this.search = null;
+      });
+    }
+    const response = await this.search!.answer;
     if (version !== this.version || this.game !== game) return false; // position changed meanwhile
     if (request !== this.request) return false; // asked again: the newer request reports
     if (response.status === 'solved') {
@@ -198,7 +208,9 @@ export class Help {
     } else if (response.status === 'budget') {
       this.status = 'This position is too complex to solve from here.';
     } else {
-      this.status = '';
+      // Not a replaced request (those returned above): the worker could not be loaded or failed. After
+      // an update of the site, a page that was already open asks for a worker file that is gone.
+      this.status = 'Help could not start. Reload the page and try again.';
     }
     this.deps.changed();
     return false;

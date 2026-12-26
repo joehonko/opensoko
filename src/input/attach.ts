@@ -23,6 +23,8 @@ export function attachInput(
     const action = keyToAction(e.key);
     if (!action) return;
     if (isPlaying()) e.preventDefault();
+    // A held key repeats: useful for moving and undoing, but the others would flip or start over.
+    if (e.repeat && action.type !== 'move' && action.type !== 'undo') return;
     onAction(action);
   };
 

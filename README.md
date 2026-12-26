@@ -49,7 +49,8 @@ freezes):
   own play, so it stays valid as long as you keep following it.
 - **Stuck warning:** if the current position can no longer be solved, a red note appears so you can
   undo. Obvious dead boxes are caught instantly; subtler deadlocks are proven by a background check.
-- **Show solution:** plays the optimal solution from where you are. Any key or tap stops it. A level
+- **Show solution:** plays a solution with the fewest pushes (not always the fewest moves) from where you
+  are. Any key or tap stops it. A level
   finished this way is marked as solved with help and does not save a score; restart it to try for one.
 
 ## Sound

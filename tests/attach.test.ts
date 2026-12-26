@@ -12,8 +12,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function press(key: string, target: unknown = { tagName: 'BODY' }) {
-  const event = { key, target, preventDefault: vi.fn() };
+function press(key: string, target: unknown = { tagName: 'BODY' }, repeat = false) {
+  const event = { key, target, repeat, preventDefault: vi.fn() };
   keydown(event);
   return event;
 }
@@ -27,6 +27,15 @@ describe('attachInput keyboard', () => {
     const event = press('h');
     expect(actions).toEqual([{ type: 'hint' }]);
     expect(event.preventDefault).toHaveBeenCalled();
+  });
+
+  it('repeats moves and undo while a key is held, but nothing else', () => {
+    const actions: Action[] = [];
+    attachInput(stage, (a) => actions.push(a));
+    for (const key of ['ArrowUp', 'z', 'h', 'm', 'r', 'Escape']) {
+      expect(press(key, undefined, true).preventDefault).toHaveBeenCalled();
+    }
+    expect(actions).toEqual([{ type: 'move', dir: 'up' }, { type: 'undo' }]);
   });
 
   it('leaves typing in a text field alone, so puzzle codes can be entered', () => {

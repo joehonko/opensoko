@@ -122,17 +122,52 @@ describe('Help: hints', () => {
     expect(help.hint).toBeNull();
   });
 
-  it('keeps showing "Thinking…" when asked again while still solving', async () => {
+  it('waits for the running search when asked again, instead of starting it over', async () => {
     const release: ((r: SolveResponse) => void)[] = [];
-    const { help } = setup(LEVEL, () => new Promise((resolve) => release.push(resolve)));
+    const { help, calls } = setup(LEVEL, () => new Promise((resolve) => release.push(resolve)));
     const first = help.requestHint();
     const second = help.requestHint();
-    release[0]!({ id: 1, status: 'error' }); // what SolveClient answers for a replaced request
-    await first;
+    expect(calls).toHaveLength(1);
     expect(help.status).toBe('Thinking…');
-    release[1]!({ id: 2, status: 'solved', moves: ['right', 'right', 'right'] });
-    await second;
+    release[0]!({ id: 1, status: 'solved', moves: ['right', 'right', 'right'] });
+    await Promise.all([first, second]);
     expect(help.hint).not.toBeNull();
+    expect(help.status).toBe('');
+  });
+
+  it('does what was asked last when the search ends', async () => {
+    let release: ((r: SolveResponse) => void) | undefined;
+    const { help } = setup(LEVEL, () => new Promise((resolve) => (release = resolve)));
+    const hint = help.requestHint();
+    const solution = help.startSolution();
+    release!({ id: 1, status: 'solved', moves: ['right', 'right', 'right', 'right'] });
+    await Promise.all([hint, solution]);
+    expect(help.autoplaying).toBe(true);
+    expect(help.hint).toBeNull();
+  });
+
+  it('searches again after the position changed during a search', async () => {
+    const release: ((r: SolveResponse) => void)[] = [];
+    const { game, help, calls } = setup(LEVEL, () => new Promise((r) => release.push(r)));
+    const old = help.requestHint();
+    game.move('down');
+    help.onMove('down');
+    const fresh = help.requestHint();
+    expect(calls).toHaveLength(2);
+    release[0]!({ id: 1, status: 'error' }); // what SolveClient answers for a replaced request
+    await old;
+    expect(help.status).toBe('Thinking…');
+    release[1]!({ id: 2, status: 'solved', moves: ['up', 'right', 'right'] });
+    await fresh;
+    expect(help.hint).not.toBeNull();
+  });
+
+  it('says so when the solver cannot start, and tries again next time', async () => {
+    const { help, calls } = setup(LEVEL, () => Promise.resolve({ id: 1, status: 'error' }));
+    await help.requestHint();
+    expect(help.status).toMatch(/reload the page/i);
+    await help.requestHint();
+    expect(calls).toHaveLength(2);
   });
 
   it('reports a too-complex position instead of hanging', async () => {
