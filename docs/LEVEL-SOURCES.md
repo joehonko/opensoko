@@ -1,7 +1,7 @@
 # Level set candidates
 
-Status: **no third-party level set is bundled yet.** The built-in levels in
-`src/levels/builtin.ts` are original placeholders. Findings below come from a quick web
+Status: **no third-party level set is bundled yet.** The built-in levels are
+original. Findings below come from a quick web
 search (Nov 2026) and are **not legal advice**; none of them replaces confirming terms
 with the original author.
 

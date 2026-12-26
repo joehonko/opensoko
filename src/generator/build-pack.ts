@@ -130,8 +130,8 @@ export function buildPackSource(picks: readonly Scored[], o: PackOptions): strin
 
 /**
  * ${o.title}, ordered easiest to hardest.
- * Produced by tools/generate.ts (seeds: ${o.seeds}) and selected by tools/curate.ts.
- * Every level is verified solvable by tests/levels.test.ts.
+ * Produced by tools/generate-cli.ts (seeds: ${o.seeds}) and selected by tools/curate-cli.ts.
+ * Every level and its par are verified by the tests/levels.*.test.ts files.
  */
 export const ${o.constName}: readonly LevelEntry[] = [
 ${entries.join('\n')}

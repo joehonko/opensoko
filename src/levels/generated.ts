@@ -2,8 +2,8 @@ import type { LevelEntry } from './types';
 
 /**
  * Procedurally generated levels, ordered easiest to hardest.
- * Produced by tools/generate.ts (seeds: 21, 22, 23, 24 (10000 attempts each)) and selected by tools/curate.ts.
- * Every level is verified solvable by tests/levels.test.ts.
+ * Produced by tools/generate-cli.ts (seeds: 21, 22, 23, 24 (10000 attempts each)) and selected by tools/curate-cli.ts.
+ * Every level and its par are verified by the tests/levels.*.test.ts files.
  */
 export const GENERATED_LEVELS: readonly LevelEntry[] = [
   {

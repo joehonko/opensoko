@@ -2,8 +2,8 @@ import type { LevelEntry } from './types';
 
 /**
  * Very hard levels found by local search (tools/climb-cli.ts), ordered easiest to hardest.
- * Produced by tools/generate.ts (seeds: top 60 of the advanced pool (seeds 31-33) improved by tools/climb-cli.ts: 150 edits each, challenge cap 110) and selected by tools/curate.ts.
- * Every level is verified solvable by tests/levels.test.ts.
+ * Produced by tools/generate-cli.ts (seeds: top 60 of the advanced pool (seeds 31-33) improved by tools/climb-cli.ts: 150 edits each, challenge cap 110) and selected by tools/curate-cli.ts.
+ * Every level and its par are verified by the tests/levels.*.test.ts files.
  */
 export const MASTER_LEVELS: readonly LevelEntry[] = [
   {
