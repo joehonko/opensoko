@@ -11,6 +11,26 @@ import { referenceSolvePushes } from './helpers/referenceSolver';
  * score, and therefore the shareable puzzle codes).
  */
 describe('optimised solver matches the reference implementation', () => {
+  it('a level where two crate layouts once shared a key, which hid the shortest solution', () => {
+    const level = parseLevel(
+      [
+        '###########',
+        '####@    .#',
+        '#.    # #$#',
+        '#$  $.    #',
+        '#  # .    #',
+        '# $  #    #',
+        '#      .$ #',
+        '###########',
+      ].join('\n'),
+    );
+    const solution = solvePushes(level)!;
+    expect(solution.pushes.length).toBe(10);
+    const game = new Game(level);
+    for (const dir of pushesToMoves(level, solution.pushes)) game.move(dir);
+    expect(game.isWon).toBe(true);
+  });
+
   for (const entry of BUILTIN_LEVELS.filter((_, i) => i % 3 === 0)) {
     it(`bundled level ${entry.id}`, () => {
       const level = parseLevel(entry.text);

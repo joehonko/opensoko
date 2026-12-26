@@ -38,7 +38,9 @@ The first solver ran at ~26k states/s (63 s to solve all 75 bundled levels). It 
 states/s (7.7 s) with identical results: typed arrays, an incremental Zobrist hash with 64-bit keys
 in an open-addressing table (`hashset.ts`), and one array doubling as wall map, box map and flood-fill
 marks. Search order and pruning are unchanged, so scores and puzzle codes are identical; this is
-checked against the preserved original (`tests/helpers/referenceSolver.ts`) in `tests/solver.test.ts`.
+checked against the preserved original (`tests/helpers/referenceSolver.ts`) in `tests/solver.test.ts`,
+and `tests/pinnedCodes.test.ts` holds the puzzles of a dozen codes. The two halves of a key come from
+different kinds of random table: with one kind for both, the keys were worth only 32 bits for the crates.
 Expert generation went from ~10 s to ~2 s typical.
 
 Dead ends worth knowing about: a generation-time duplicate filter (exact box + player position)

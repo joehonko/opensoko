@@ -77,6 +77,22 @@ function zobristTable(size: number, seed: number): Int32Array {
 }
 
 /**
+ * The same for the second half of the 64-bit keys, made in another way (a non-linear mix, MurmurHash3's
+ * finaliser). Tables of one xorshift generator are linear in each other whatever their seeds: two crate
+ * layouts that shared the first half of their key always shared the second half too.
+ */
+function mixedTable(size: number, seed: number): Int32Array {
+  const table = new Int32Array(size);
+  for (let i = 0; i < size; i++) {
+    let x = (seed + Math.imul(i + 1, 0x9e3779b9)) | 0;
+    x = Math.imul(x ^ (x >>> 16), 0x85ebca6b);
+    x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+    table[i] = x ^ (x >>> 16);
+  }
+  return table;
+}
+
+/**
  * First-in, first-out queue of pushes still to examine: 6 bytes each, in small chunks that are
  * reused once read. A search queues many times more pushes than it finds distinct states, so this
  * is what keeps its memory low enough for phones.
@@ -146,9 +162,9 @@ export function solveDetailed(level: Level, maxStates = 400_000): SolveOutcome {
   const B = level.boxes.length;
 
   const z1 = zobristTable(size, 0x9e3779b9);
-  const z2 = zobristTable(size, 0x85ebca6b);
+  const z2 = mixedTable(size, 0x85ebca6b);
   const p1 = zobristTable(size, 0xc2b2ae35);
-  const p2 = zobristTable(size, 0x27d4eb2f);
+  const p2 = mixedTable(size, 0x27d4eb2f);
 
   // Distinct states, in the order visited (growable struct-of-arrays). A move is `cell * 4 + dir`:
   // the push that led to the state, which leaves the player on `cell`.
