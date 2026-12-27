@@ -1,0 +1,3 @@
+# Text files keep LF line endings on every system, as Prettier expects (Git for Windows would turn them into CRLF).
+* text=auto eol=lf
+*.png binary
